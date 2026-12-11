@@ -1,0 +1,6 @@
+{
+  "name": "PakDial Pro",
+  "description": "Smart Pakistani mobile dialer with real-time carrier prefix detection, T9 search, call logs, contacts, USSD codes, and emergency helplines.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
