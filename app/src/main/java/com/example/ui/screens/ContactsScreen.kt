@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,24 +62,17 @@ import com.example.domain.PakOperatorDetector
 import com.example.ui.components.AddContactDialog
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.OperatorBadge
-import com.example.ui.theme.NeonGreen
-import com.example.ui.theme.NeonGreenContainer
-import com.example.ui.theme.OnNeonGreen
-import com.example.ui.theme.OutlineStrong
-import com.example.ui.theme.OutlineSubtle
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.SurfaceDeep
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.UfoneAccent
+import com.example.ui.components.ThemeTogglePill
+import com.example.ui.theme.LocalPakDialExtras
+import com.example.ui.theme.themedColors
 
 @Composable
 fun ContactsScreen(
     contacts: List<ContactItem>,
     searchQuery: String,
     hasContactsPermission: Boolean,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onSearchChange: (String) -> Unit,
     onRequestContactsPermission: () -> Unit,
     onAddContact: (name: String, phone: String) -> Unit,
@@ -88,6 +82,8 @@ fun ContactsScreen(
     onDeleteLocalContact: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalPakDialExtras.current
     var showAddDialog by remember { mutableStateOf(false) }
 
     val favorites = remember(contacts) { contacts.filter { it.isFavorite } }
@@ -101,10 +97,10 @@ fun ContactsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(SurfaceDeep)
+            .background(cs.background)
             .padding(horizontal = 16.dp)
     ) {
-        // Header
+        // Header with Day/Dark Toggle + Add Contact Pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -115,29 +111,42 @@ fun ContactsScreen(
             Text(
                 text = stringResource(R.string.contacts_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = TextPrimary
+                color = cs.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
-            Button(
-                onClick = { showAddDialog = true },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = NeonGreen,
-                    contentColor = OnNeonGreen
-                ),
-                shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("add_contact_button")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PersonAdd,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                ThemeTogglePill(
+                    isDarkTheme = isDarkTheme,
+                    onToggle = onToggleTheme
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.contacts_add_button),
-                    style = MaterialTheme.typography.labelLarge
-                )
+
+                Button(
+                    onClick = { showAddDialog = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary
+                    ),
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("add_contact_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PersonAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.contacts_add_button),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
 
@@ -149,14 +158,14 @@ fun ContactsScreen(
                 Text(
                     text = stringResource(R.string.contacts_search_hint),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextMuted
+                    color = extras.textMuted
                 )
             },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = NeonGreen
+                    tint = cs.primary
                 )
             },
             trailingIcon = {
@@ -165,7 +174,7 @@ fun ContactsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Clear search",
-                            tint = TextSecondary
+                            tint = cs.onSurfaceVariant
                         )
                     }
                 }
@@ -173,13 +182,13 @@ fun ContactsScreen(
             singleLine = true,
             shape = RoundedCornerShape(18.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = SurfaceContainer,
-                unfocusedContainerColor = SurfaceContainer,
-                focusedBorderColor = NeonGreen,
-                unfocusedBorderColor = OutlineSubtle,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary,
-                cursorColor = NeonGreen
+                focusedContainerColor = cs.surfaceContainerLow,
+                unfocusedContainerColor = cs.surfaceContainerLow,
+                focusedBorderColor = cs.primary,
+                unfocusedBorderColor = cs.outlineVariant,
+                focusedTextColor = cs.onSurface,
+                unfocusedTextColor = cs.onSurface,
+                cursorColor = cs.primary
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -194,9 +203,10 @@ fun ContactsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp)
-                    .border(1.dp, NeonGreen.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
-                color = SurfaceContainer,
-                shape = RoundedCornerShape(20.dp)
+                    .border(1.dp, cs.primary.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
+                color = cs.surfaceContainerLow,
+                shape = RoundedCornerShape(20.dp),
+                shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -208,13 +218,13 @@ fun ContactsScreen(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(NeonGreenContainer),
+                            .background(cs.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Sync,
                             contentDescription = null,
-                            tint = NeonGreen,
+                            tint = cs.primary,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -223,20 +233,20 @@ fun ContactsScreen(
                         Text(
                             text = stringResource(R.string.contacts_sync_banner_title),
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = cs.onSurface
                         )
                         Text(
                             text = stringResource(R.string.contacts_sync_banner_desc),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = cs.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = onRequestContactsPermission,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonGreenContainer,
-                            contentColor = NeonGreen
+                            containerColor = cs.primaryContainer,
+                            contentColor = if (isDarkTheme) cs.primary else cs.onPrimaryContainer
                         ),
                         shape = RoundedCornerShape(50),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -264,28 +274,29 @@ fun ContactsScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(76.dp)
                             .clip(CircleShape)
-                            .background(SurfaceContainer),
+                            .background(cs.primaryContainer)
+                            .border(1.dp, cs.primary.copy(alpha = 0.25f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Contacts,
                             contentDescription = null,
-                            tint = NeonGreen,
-                            modifier = Modifier.size(34.dp)
+                            tint = cs.primary,
+                            modifier = Modifier.size(36.dp)
                         )
                     }
                     Text(
                         text = stringResource(R.string.contacts_empty_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
+                        color = cs.onSurface,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         text = stringResource(R.string.contacts_empty_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = cs.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -300,7 +311,7 @@ fun ContactsScreen(
                         Text(
                             text = "Favorites",
                             style = MaterialTheme.typography.labelLarge,
-                            color = NeonGreen,
+                            color = cs.primary,
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
                         LazyRow(
@@ -308,14 +319,15 @@ fun ContactsScreen(
                             contentPadding = PaddingValues(bottom = 8.dp)
                         ) {
                             items(favorites, key = { "fav_${it.id}" }) { fav ->
-                                val carrier = fav.detectedOperator?.carrier ?: PakCarrier.UNKNOWN
+                                val carrierColors = (fav.detectedOperator?.carrier ?: PakCarrier.UNKNOWN).themedColors()
                                 Surface(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(18.dp))
                                         .clickable { onDialContact(fav) }
-                                        .border(1.dp, OutlineSubtle, RoundedCornerShape(18.dp)),
-                                    color = SurfaceContainer,
-                                    shape = RoundedCornerShape(18.dp)
+                                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(18.dp)),
+                                    color = cs.surfaceContainerLow,
+                                    shape = RoundedCornerShape(18.dp),
+                                    shadowElevation = if (isDarkTheme) 0.dp else 1.dp
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -325,15 +337,15 @@ fun ContactsScreen(
                                     ) {
                                         InitialsAvatar(
                                             name = fav.name,
-                                            accentColor = carrier.accentColor,
-                                            containerColor = carrier.containerColor,
+                                            accentColor = carrierColors.accent,
+                                            containerColor = carrierColors.container,
                                             size = 44.dp
                                         )
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = fav.name,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = TextPrimary,
+                                            color = cs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -350,7 +362,7 @@ fun ContactsScreen(
                             text = letter,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = NeonGreen
+                                color = cs.primary
                             ),
                             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp)
                         )
@@ -359,6 +371,7 @@ fun ContactsScreen(
                     items(sectionItems, key = { it.id }) { contact ->
                         ContactRow(
                             contact = contact,
+                            isDarkTheme = isDarkTheme,
                             onDial = { onDialContact(contact) },
                             onMessage = { onMessageContact(contact) },
                             onToggleFavorite = { onToggleFavorite(contact) },
@@ -386,22 +399,26 @@ fun ContactsScreen(
 @Composable
 private fun ContactRow(
     contact: ContactItem,
+    isDarkTheme: Boolean,
     onDial: () -> Unit,
     onMessage: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDeleteLocal: () -> Unit
 ) {
-    val carrier = contact.detectedOperator?.carrier ?: PakCarrier.UNKNOWN
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalPakDialExtras.current
+    val carrierColors = (contact.detectedOperator?.carrier ?: PakCarrier.UNKNOWN).themedColors()
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .clickable { onDial() }
-            .border(1.dp, OutlineSubtle, RoundedCornerShape(20.dp))
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(20.dp))
             .testTag("contact_row_${contact.id}"),
-        color = SurfaceContainer,
-        shape = RoundedCornerShape(20.dp)
+        color = cs.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = if (isDarkTheme) 0.dp else 1.dp
     ) {
         Row(
             modifier = Modifier
@@ -411,8 +428,8 @@ private fun ContactRow(
         ) {
             InitialsAvatar(
                 name = contact.name,
-                accentColor = carrier.accentColor,
-                containerColor = carrier.containerColor,
+                accentColor = carrierColors.accent,
+                containerColor = carrierColors.container,
                 size = 46.dp
             )
 
@@ -422,7 +439,7 @@ private fun ContactRow(
                 Text(
                     text = contact.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -434,7 +451,7 @@ private fun ContactRow(
                     Text(
                         text = PakOperatorDetector.formatForDisplay(contact.phoneNumber),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -448,24 +465,24 @@ private fun ContactRow(
 
             IconButton(
                 onClick = onToggleFavorite,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Icon(
                     imageVector = if (contact.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                     contentDescription = "Favorite",
-                    tint = if (contact.isFavorite) UfoneAccent else TextMuted,
+                    tint = if (contact.isFavorite) extras.favoriteStar else extras.textMuted,
                     modifier = Modifier.size(20.dp)
                 )
             }
 
             IconButton(
                 onClick = onMessage,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Message,
                     contentDescription = "Message ${contact.name}",
-                    tint = TextSecondary,
+                    tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -473,12 +490,12 @@ private fun ContactRow(
             if (contact.localDbId != null && !contact.isFromDevice) {
                 IconButton(
                     onClick = onDeleteLocal,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete contact",
-                        tint = TextMuted,
+                        tint = extras.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -486,17 +503,17 @@ private fun ContactRow(
 
             Surface(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .clickable { onDial() },
-                color = NeonGreenContainer,
+                color = cs.primaryContainer,
                 shape = CircleShape
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Call,
                         contentDescription = "Call ${contact.name}",
-                        tint = NeonGreen,
+                        tint = cs.primary,
                         modifier = Modifier.size(20.dp)
                     )
                 }

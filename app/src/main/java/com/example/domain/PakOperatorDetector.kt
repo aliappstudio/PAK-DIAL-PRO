@@ -1,40 +1,19 @@
 package com.example.domain
 
 import android.net.Uri
-import androidx.compose.ui.graphics.Color
-import com.example.ui.theme.EmergencyRed
-import com.example.ui.theme.EmergencyRedBg
-import com.example.ui.theme.JazzAccent
-import com.example.ui.theme.JazzBg
-import com.example.ui.theme.NeonGreen
-import com.example.ui.theme.NeonGreenContainer
-import com.example.ui.theme.PtclAccent
-import com.example.ui.theme.PtclBg
-import com.example.ui.theme.ScomAccent
-import com.example.ui.theme.ScomBg
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.TelenorAccent
-import com.example.ui.theme.TelenorBg
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.UfoneAccent
-import com.example.ui.theme.UfoneBg
-import com.example.ui.theme.ZongAccent
-import com.example.ui.theme.ZongBg
 
 enum class PakCarrier(
-    val shortName: String,
-    val accentColor: Color,
-    val containerColor: Color
+    val shortName: String
 ) {
-    JAZZ("Jazz", JazzAccent, JazzBg),
-    TELENOR("Telenor", TelenorAccent, TelenorBg),
-    ZONG("Zong 4G", ZongAccent, ZongBg),
-    UFONE("Ufone", UfoneAccent, UfoneBg),
-    SCOM("SCOM", ScomAccent, ScomBg),
-    PTCL("PTCL", PtclAccent, PtclBg),
-    USSD("USSD", NeonGreen, NeonGreenContainer),
-    EMERGENCY("Emergency", EmergencyRed, EmergencyRedBg),
-    UNKNOWN("Pakistan", TextSecondary, SurfaceContainerHigh)
+    JAZZ("Jazz"),
+    TELENOR("Telenor"),
+    ZONG("Zong 4G"),
+    UFONE("Ufone"),
+    SCOM("SCOM"),
+    PTCL("PTCL"),
+    USSD("USSD"),
+    EMERGENCY("Emergency"),
+    UNKNOWN("Pakistan")
 }
 
 data class DetectedOperator(

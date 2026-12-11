@@ -1,7 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,14 +18,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Emergency
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Router
@@ -32,6 +40,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,14 +65,61 @@ import com.example.R
 import com.example.domain.DetectedOperator
 import com.example.domain.PakCarrier
 import com.example.domain.PakOperatorDetector
-import com.example.ui.theme.NeonGreen
-import com.example.ui.theme.OnNeonGreen
-import com.example.ui.theme.OutlineStrong
-import com.example.ui.theme.OutlineSubtle
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.themedColors
+
+@Composable
+fun ThemeTogglePill(
+    isDarkTheme: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val cs = MaterialTheme.colorScheme
+
+    Surface(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(50))
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle()
+            }
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(50))
+            .testTag("theme_toggle_button"),
+        color = cs.surfaceContainer,
+        shape = RoundedCornerShape(50),
+        shadowElevation = if (isDarkTheme) 0.dp else 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            AnimatedContent(
+                targetState = isDarkTheme,
+                transitionSpec = {
+                    (fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
+                        (fadeOut() + scaleOut(targetScale = 0.85f))
+                },
+                label = "themeIcon"
+            ) { dark ->
+                Icon(
+                    imageVector = if (dark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                    contentDescription = stringResource(
+                        if (dark) R.string.action_switch_to_day else R.string.action_switch_to_dark
+                    ),
+                    tint = cs.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = stringResource(if (isDarkTheme) R.string.theme_dark else R.string.theme_day),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurface
+            )
+        }
+    }
+}
 
 @Composable
 fun OperatorBadge(
@@ -69,6 +127,8 @@ fun OperatorBadge(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
+    val colors = detected.carrier.themedColors()
+    val cs = MaterialTheme.colorScheme
     val icon = when (detected.carrier) {
         PakCarrier.EMERGENCY -> Icons.Rounded.Emergency
         PakCarrier.USSD -> Icons.Rounded.Code
@@ -80,10 +140,10 @@ fun OperatorBadge(
     Surface(
         modifier = modifier.border(
             width = 1.dp,
-            color = detected.carrier.accentColor.copy(alpha = 0.35f),
+            color = colors.accent.copy(alpha = 0.38f),
             shape = RoundedCornerShape(50)
         ),
-        color = detected.carrier.containerColor,
+        color = colors.container,
         shape = RoundedCornerShape(50)
     ) {
         Row(
@@ -97,13 +157,13 @@ fun OperatorBadge(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = detected.carrier.accentColor,
+                tint = colors.accent,
                 modifier = Modifier.size(if (compact) 14.dp else 16.dp)
             )
             Text(
                 text = detected.title,
                 style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
-                color = detected.carrier.accentColor,
+                color = colors.accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -112,12 +172,12 @@ fun OperatorBadge(
                     modifier = Modifier
                         .size(4.dp)
                         .clip(CircleShape)
-                        .background(detected.carrier.accentColor.copy(alpha = 0.6f))
+                        .background(colors.accent.copy(alpha = 0.6f))
                 )
                 Text(
                     text = detected.subtitle,
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary.copy(alpha = 0.85f),
+                    color = cs.onSurface.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -167,20 +227,21 @@ fun AddContactDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, phone: String) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf(initialPhone) }
     val detected = remember(phone) { PakOperatorDetector.detect(phone) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SurfaceContainer,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
+        containerColor = cs.surfaceContainerLow,
+        titleContentColor = cs.onSurface,
+        textContentColor = cs.onSurfaceVariant,
         icon = {
             Icon(
                 imageVector = Icons.Rounded.PersonAdd,
                 contentDescription = null,
-                tint = NeonGreen
+                tint = cs.primary
             )
         },
         title = {
@@ -198,13 +259,13 @@ fun AddContactDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonGreen,
-                        unfocusedBorderColor = OutlineStrong,
-                        focusedLabelColor = NeonGreen,
-                        unfocusedLabelColor = TextSecondary,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        cursorColor = NeonGreen
+                        focusedBorderColor = cs.primary,
+                        unfocusedBorderColor = cs.outline,
+                        focusedLabelColor = cs.primary,
+                        unfocusedLabelColor = cs.onSurfaceVariant,
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface,
+                        cursorColor = cs.primary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -218,13 +279,13 @@ fun AddContactDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonGreen,
-                        unfocusedBorderColor = OutlineStrong,
-                        focusedLabelColor = NeonGreen,
-                        unfocusedLabelColor = TextSecondary,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        cursorColor = NeonGreen
+                        focusedBorderColor = cs.primary,
+                        unfocusedBorderColor = cs.outline,
+                        focusedLabelColor = cs.primary,
+                        unfocusedLabelColor = cs.onSurfaceVariant,
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface,
+                        cursorColor = cs.primary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -242,10 +303,10 @@ fun AddContactDialog(
                 onClick = { onSave(name, phone) },
                 enabled = name.isNotBlank() && PakOperatorDetector.stripFormatting(phone).isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NeonGreen,
-                    contentColor = OnNeonGreen,
-                    disabledContainerColor = SurfaceContainerHigh,
-                    disabledContentColor = TextSecondary
+                    containerColor = cs.primary,
+                    contentColor = cs.onPrimary,
+                    disabledContainerColor = cs.surfaceContainerHigh,
+                    disabledContentColor = cs.onSurfaceVariant
                 ),
                 modifier = Modifier.testTag("dialog_save_contact_button")
             ) {
@@ -254,7 +315,7 @@ fun AddContactDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel), color = TextSecondary)
+                Text(stringResource(R.string.cancel), color = cs.onSurfaceVariant)
             }
         }
     )

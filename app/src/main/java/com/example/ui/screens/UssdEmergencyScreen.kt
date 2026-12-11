@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,19 +58,10 @@ import com.example.domain.EmergencyService
 import com.example.domain.PakCarrier
 import com.example.domain.PakServiceCatalog
 import com.example.domain.UssdShortcut
-import com.example.ui.theme.EmergencyRed
-import com.example.ui.theme.EmergencyRedBg
-import com.example.ui.theme.NeonGreen
-import com.example.ui.theme.NeonGreenContainer
-import com.example.ui.theme.OnNeonGreen
-import com.example.ui.theme.OutlineSubtle
+import com.example.ui.components.ThemeTogglePill
+import com.example.ui.theme.LocalPakDialExtras
 import com.example.ui.theme.PoppinsFontFamily
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.SurfaceDeep
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.themedColors
 
 private val ussdFilterCarriers = listOf(
     null,
@@ -85,6 +77,8 @@ private val ussdFilterCarriers = listOf(
 fun UssdEmergencyScreen(
     selectedCarrier: PakCarrier?,
     customUssdInput: String,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onSelectCarrier: (PakCarrier?) -> Unit,
     onCustomUssdChange: (String) -> Unit,
     onDialCustomUssd: () -> Unit,
@@ -92,6 +86,8 @@ fun UssdEmergencyScreen(
     onCopyCode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalPakDialExtras.current
     val filteredUssd = remember(selectedCarrier) {
         if (selectedCarrier == null) {
             PakServiceCatalog.ussdShortcuts
@@ -103,18 +99,32 @@ fun UssdEmergencyScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(SurfaceDeep)
+            .background(cs.background)
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Screen Header
+        // Screen Header with Day/Dark Toggle
         item(key = "hub_header") {
-            Text(
-                text = stringResource(R.string.ussd_hub_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = TextPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.ussd_hub_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                ThemeTogglePill(
+                    isDarkTheme = isDarkTheme,
+                    onToggle = onToggleTheme
+                )
+            }
         }
 
         // Quick Emergency Hub Header
@@ -122,9 +132,10 @@ fun UssdEmergencyScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, EmergencyRed.copy(alpha = 0.35f), RoundedCornerShape(22.dp)),
-                color = EmergencyRedBg.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(22.dp)
+                    .border(1.dp, extras.emergencyAccent.copy(alpha = 0.35f), RoundedCornerShape(22.dp)),
+                color = extras.emergencyContainer,
+                shape = RoundedCornerShape(22.dp),
+                shadowElevation = if (isDarkTheme) 0.dp else 1.dp
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -134,19 +145,19 @@ fun UssdEmergencyScreen(
                         Icon(
                             imageVector = Icons.Rounded.Emergency,
                             contentDescription = null,
-                            tint = EmergencyRed,
+                            tint = extras.emergencyAccent,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = stringResource(R.string.emergency_section_title),
-                            style = MaterialTheme.typography.titleMedium.copy(color = TextPrimary)
+                            style = MaterialTheme.typography.titleMedium.copy(color = cs.onSurface)
                         )
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = stringResource(R.string.emergency_section_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = cs.onSurfaceVariant
                     )
                 }
             }
@@ -162,6 +173,7 @@ fun UssdEmergencyScreen(
                 pair.forEach { service ->
                     EmergencyCard(
                         service = service,
+                        isDarkTheme = isDarkTheme,
                         onDial = { onDialNumber(service.number, service.title) },
                         modifier = Modifier.weight(1f)
                     )
@@ -175,11 +187,29 @@ fun UssdEmergencyScreen(
         // USSD Section Header & Custom Runner
         item(key = "ussd_header") {
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.ussd_section_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.ussd_section_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = cs.onSurface
+                )
+                Surface(
+                    color = cs.primaryContainer,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.border(1.dp, cs.primary.copy(alpha = 0.35f), RoundedCornerShape(50))
+                ) {
+                    Text(
+                        text = "tel: %23",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isDarkTheme) cs.primary else cs.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
 
             // Custom USSD Runner Bar
@@ -195,19 +225,19 @@ fun UssdEmergencyScreen(
                         Text(
                             text = stringResource(R.string.ussd_custom_hint),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextMuted
+                            color = extras.textMuted
                         )
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SurfaceContainer,
-                        unfocusedContainerColor = SurfaceContainer,
-                        focusedBorderColor = NeonGreen,
-                        unfocusedBorderColor = OutlineSubtle,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        cursorColor = NeonGreen
+                        focusedContainerColor = cs.surfaceContainerLow,
+                        unfocusedContainerColor = cs.surfaceContainerLow,
+                        focusedBorderColor = cs.primary,
+                        unfocusedBorderColor = cs.outlineVariant,
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface,
+                        cursorColor = cs.primary
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -217,8 +247,8 @@ fun UssdEmergencyScreen(
                 Button(
                     onClick = onDialCustomUssd,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonGreen,
-                        contentColor = OnNeonGreen
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary
                     ),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
@@ -246,8 +276,9 @@ fun UssdEmergencyScreen(
             ) {
                 items(ussdFilterCarriers) { carrier ->
                     val selected = carrier == selectedCarrier
-                    val accent = carrier?.accentColor ?: NeonGreen
-                    val bg = carrier?.containerColor ?: NeonGreenContainer
+                    val carrierColors = carrier?.themedColors()
+                    val accent = carrierColors?.accent ?: if (isDarkTheme) cs.primary else cs.onPrimaryContainer
+                    val bg = carrierColors?.container ?: cs.primaryContainer
                     FilterChip(
                         selected = selected,
                         onClick = { onSelectCarrier(carrier) },
@@ -260,13 +291,13 @@ fun UssdEmergencyScreen(
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = bg,
                             selectedLabelColor = accent,
-                            containerColor = SurfaceContainer,
-                            labelColor = TextSecondary
+                            containerColor = cs.surfaceContainerLow,
+                            labelColor = cs.onSurfaceVariant
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = selected,
-                            borderColor = OutlineSubtle,
+                            borderColor = cs.outlineVariant,
                             selectedBorderColor = accent.copy(alpha = 0.6f)
                         ),
                         modifier = Modifier.testTag("ussd_filter_${carrier?.name?.lowercase() ?: "all"}")
@@ -279,6 +310,7 @@ fun UssdEmergencyScreen(
         items(filteredUssd, key = { it.id }) { shortcut ->
             UssdShortcutCard(
                 shortcut = shortcut,
+                isDarkTheme = isDarkTheme,
                 onDial = { onDialNumber(shortcut.code, "${shortcut.carrier.shortName} ${shortcut.title}") },
                 onCopy = { onCopyCode(shortcut.code) }
             )
@@ -289,9 +321,12 @@ fun UssdEmergencyScreen(
 @Composable
 private fun EmergencyCard(
     service: EmergencyService,
+    isDarkTheme: Boolean,
     onDial: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalPakDialExtras.current
     val icon = when (service.id) {
         "police" -> Icons.Rounded.LocalPolice
         "rescue1122", "edhi" -> Icons.Rounded.LocalHospital
@@ -305,10 +340,11 @@ private fun EmergencyCard(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .clickable { onDial() }
-            .border(1.dp, EmergencyRed.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            .border(1.dp, extras.emergencyAccent.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
             .testTag("emergency_card_${service.id}"),
-        color = SurfaceContainer,
-        shape = RoundedCornerShape(20.dp)
+        color = cs.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -323,19 +359,19 @@ private fun EmergencyCard(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(EmergencyRedBg),
+                        .background(extras.emergencyContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = EmergencyRed,
+                        tint = extras.emergencyAccent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
                 Surface(
-                    color = EmergencyRed,
+                    color = extras.emergencyAccent,
                     shape = RoundedCornerShape(50)
                 ) {
                     Row(
@@ -346,7 +382,7 @@ private fun EmergencyCard(
                         Icon(
                             imageVector = Icons.Rounded.Call,
                             contentDescription = null,
-                            tint = TextPrimary,
+                            tint = cs.onError,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
@@ -355,7 +391,7 @@ private fun EmergencyCard(
                                 fontFamily = PoppinsFontFamily,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = TextPrimary
+                            color = cs.onError
                         )
                     }
                 }
@@ -365,14 +401,14 @@ private fun EmergencyCard(
                 Text(
                     text = service.title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
+                    color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = service.category,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -384,18 +420,23 @@ private fun EmergencyCard(
 @Composable
 private fun UssdShortcutCard(
     shortcut: UssdShortcut,
+    isDarkTheme: Boolean,
     onDial: () -> Unit,
     onCopy: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val carrierColors = shortcut.carrier.themedColors()
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .clickable { onDial() }
-            .border(1.dp, OutlineSubtle, RoundedCornerShape(20.dp))
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(20.dp))
             .testTag("ussd_card_${shortcut.id}"),
-        color = SurfaceContainer,
-        shape = RoundedCornerShape(20.dp)
+        color = cs.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = if (isDarkTheme) 0.dp else 1.dp
     ) {
         Row(
             modifier = Modifier
@@ -404,11 +445,11 @@ private fun UssdShortcutCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = shortcut.carrier.containerColor,
+                color = carrierColors.container,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.border(
                     1.dp,
-                    shortcut.carrier.accentColor.copy(alpha = 0.4f),
+                    carrierColors.accent.copy(alpha = 0.4f),
                     RoundedCornerShape(14.dp)
                 )
             ) {
@@ -419,7 +460,7 @@ private fun UssdShortcutCard(
                     Text(
                         text = shortcut.carrier.shortName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = shortcut.carrier.accentColor
+                        color = carrierColors.accent
                     )
                     Text(
                         text = shortcut.code,
@@ -427,7 +468,7 @@ private fun UssdShortcutCard(
                             fontFamily = PoppinsFontFamily,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = TextPrimary
+                        color = cs.onSurface
                     )
                 }
             }
@@ -438,14 +479,14 @@ private fun UssdShortcutCard(
                 Text(
                     text = shortcut.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = shortcut.description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = cs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -453,29 +494,29 @@ private fun UssdShortcutCard(
 
             IconButton(
                 onClick = onCopy,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Icon(
                     imageVector = Icons.Rounded.ContentCopy,
                     contentDescription = "Copy ${shortcut.code}",
-                    tint = TextSecondary,
+                    tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
 
             Surface(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .clickable { onDial() },
-                color = NeonGreenContainer,
+                color = cs.primaryContainer,
                 shape = CircleShape
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Call,
                         contentDescription = "Dial ${shortcut.code}",
-                        tint = NeonGreen,
+                        tint = cs.primary,
                         modifier = Modifier.size(20.dp)
                     )
                 }

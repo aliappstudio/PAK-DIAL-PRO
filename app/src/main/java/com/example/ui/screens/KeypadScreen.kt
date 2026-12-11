@@ -66,20 +66,10 @@ import com.example.domain.PakCarrier
 import com.example.ui.DialerUiState
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.OperatorBadge
-import com.example.ui.theme.NeonGreen
-import com.example.ui.theme.NeonGreenContainer
-import com.example.ui.theme.NeonGreenDim
-import com.example.ui.theme.OnNeonGreen
-import com.example.ui.theme.OutlineStrong
-import com.example.ui.theme.OutlineSubtle
+import com.example.ui.components.ThemeTogglePill
+import com.example.ui.theme.LocalPakDialExtras
 import com.example.ui.theme.PoppinsFontFamily
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.SurfaceContainerLow
-import com.example.ui.theme.SurfaceDeep
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.themedColors
 
 private data class KeypadKey(
     val digit: String,
@@ -103,7 +93,7 @@ fun KeypadScreen(
     onClearAll: () -> Unit,
     onTogglePlus92: () -> Unit,
     onToggleSound: () -> Unit,
-    onRequestDefaultDialer: () -> Unit,
+    onToggleTheme: () -> Unit,
     onDialCurrent: () -> Unit,
     onSelectContact: (ContactItem) -> Unit,
     onDialContact: (ContactItem) -> Unit,
@@ -112,24 +102,22 @@ fun KeypadScreen(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalPakDialExtras.current
     val isUssd = state.dialedDigits.startsWith("*") || state.dialedDigits.contains("#")
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(SurfaceDeep, SurfaceContainerLow, SurfaceDeep)
-                )
-            )
+            .background(cs.background)
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Top Header Bar
+        // Top Header Bar with Day/Dark Toggle, +92 PK, and Sound Toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
+                .padding(top = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -141,12 +129,14 @@ fun KeypadScreen(
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(NeonGreen)
+                        .background(cs.primary)
                 )
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -154,35 +144,14 @@ fun KeypadScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable {
-                            if (!state.isDefaultDialer) {
-                                onRequestDefaultDialer()
-                            }
-                        }
-                        .border(
-                            width = 1.dp,
-                            color = if (state.isDefaultDialer) NeonGreen.copy(alpha = 0.5f) else OutlineStrong,
-                            shape = RoundedCornerShape(50)
-                        )
-                        .testTag("default_dialer_status_pill"),
-                    color = if (state.isDefaultDialer) NeonGreenContainer else SurfaceContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (state.isDefaultDialer) R.string.default_dialer_badge else R.string.set_default_dialer_cta
-                        ),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (state.isDefaultDialer) NeonGreen else TextSecondary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
-                }
+                ThemeTogglePill(
+                    isDarkTheme = state.isDarkTheme,
+                    onToggle = onToggleTheme
+                )
 
                 Surface(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(50))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -190,18 +159,18 @@ fun KeypadScreen(
                         }
                         .border(
                             width = 1.dp,
-                            color = if (state.usePlus92Format) NeonGreen else OutlineSubtle,
+                            color = if (state.usePlus92Format) cs.primary else cs.outlineVariant,
                             shape = RoundedCornerShape(50)
                         )
                         .testTag("toggle_plus92_button"),
-                    color = if (state.usePlus92Format) NeonGreenContainer else SurfaceContainer,
+                    color = if (state.usePlus92Format) cs.primaryContainer else cs.surfaceContainer,
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
                         text = "+92 PK",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (state.usePlus92Format) NeonGreen else TextSecondary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        color = if (state.usePlus92Format) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     )
                 }
 
@@ -214,13 +183,13 @@ fun KeypadScreen(
                     Icon(
                         imageVector = if (state.dtmfSoundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
                         contentDescription = stringResource(R.string.action_dtmf_sound),
-                        tint = if (state.dtmfSoundEnabled) NeonGreen else TextMuted
+                        tint = if (state.dtmfSoundEnabled) cs.primary else extras.textMuted
                     )
                 }
             }
         }
 
-        // Display & Real-Time Operator Auto-Detection Section
+        // Display Card & Real-Time Operator Auto-Detection Section
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -229,136 +198,225 @@ fun KeypadScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Operator Badge
-            Box(
-                modifier = Modifier.height(38.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedContent(
-                    targetState = state.detectedOperator,
-                    transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.92f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.92f)) },
-                    label = "operatorBadgeAnim"
-                ) { detected ->
-                    if (detected != null) {
-                        OperatorBadge(
-                            detected = detected,
-                            modifier = Modifier.testTag("operator_detection_badge")
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.dial_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextMuted
-                        )
-                    }
-                }
-            }
+            val detectedColors = state.detectedOperator?.carrier?.themedColors()
+            val glowColor = detectedColors?.accent ?: cs.primary
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Number Readout
-            val displayStr = state.formattedDisplay
-            val fontSize = when {
-                displayStr.length <= 11 -> 36.sp
-                displayStr.length <= 15 -> 30.sp
-                else -> 24.sp
-            }
-
-            Box(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
-                contentAlignment = Alignment.Center
+                    .border(
+                        width = 1.dp,
+                        color = if (state.detectedOperator != null) {
+                            glowColor.copy(alpha = if (extras.isDark) 0.35f else 0.25f)
+                        } else {
+                            cs.outlineVariant
+                        },
+                        shape = RoundedCornerShape(26.dp)
+                    ),
+                color = cs.surfaceContainerLow,
+                shape = RoundedCornerShape(26.dp),
+                shadowElevation = if (extras.isDark) 0.dp else 2.dp
             ) {
-                if (displayStr.isEmpty()) {
-                    Text(
-                        text = "0300 0000000",
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = 32.sp,
-                            color = TextMuted.copy(alpha = 0.28f)
-                        ),
-                        maxLines = 1
-                    )
-                } else {
-                    Text(
-                        text = displayStr,
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = fontSize,
-                            fontFamily = PoppinsFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
-                            letterSpacing = 1.sp
-                        ),
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp)
-                            .testTag("dialer_number_display")
-                    )
-                }
-            }
-
-            // Quick Actions when digits entered (Save Contact / Copy)
-            AnimatedVisibility(visible = state.dialedDigits.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (!isUssd && state.dialedDigits.length >= 4) {
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { onSaveToContacts() }
-                                .testTag("quick_save_contact_chip"),
-                            color = SurfaceContainerHigh,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PersonAdd,
-                                    contentDescription = stringResource(R.string.action_save_contact),
-                                    tint = NeonGreen,
-                                    modifier = Modifier.size(15.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    glowColor.copy(
+                                        alpha = when {
+                                            state.dialedDigits.isEmpty() -> if (extras.isDark) 0.05f else 0.04f
+                                            extras.isDark -> 0.14f
+                                            else -> 0.09f
+                                        }
+                                    ),
+                                    cs.surfaceContainerLow
                                 )
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Operator Badge
+                    Box(
+                        modifier = Modifier.height(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AnimatedContent(
+                            targetState = state.detectedOperator,
+                            transitionSpec = {
+                                (fadeIn() + scaleIn(initialScale = 0.92f)) togetherWith
+                                    (fadeOut() + scaleOut(targetScale = 0.92f))
+                            },
+                            label = "operatorBadgeAnim"
+                        ) { detected ->
+                            if (detected != null) {
+                                OperatorBadge(
+                                    detected = detected,
+                                    modifier = Modifier.testTag("operator_detection_badge")
+                                )
+                            } else {
                                 Text(
-                                    text = stringResource(R.string.action_save_contact),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary
+                                    text = stringResource(R.string.dial_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = extras.textMuted
                                 )
                             }
                         }
                     }
 
-                    Surface(
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Number Readout
+                    val displayStr = state.formattedDisplay
+                    val fontSize = when {
+                        displayStr.length <= 11 -> 34.sp
+                        displayStr.length <= 15 -> 28.sp
+                        else -> 22.sp
+                    }
+
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable { onCopyNumber(state.dialedDigits) }
-                            .testTag("quick_copy_number_chip"),
-                        color = SurfaceContainerHigh,
-                        shape = RoundedCornerShape(50)
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = "Copy",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
+                        if (displayStr.isEmpty()) {
                             Text(
-                                text = "Copy",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
+                                text = "0300 0000000",
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 30.sp,
+                                    color = extras.textMuted.copy(alpha = 0.35f)
+                                ),
+                                maxLines = 1
                             )
+                        } else {
+                            Text(
+                                text = displayStr,
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = fontSize,
+                                    fontFamily = PoppinsFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface,
+                                    letterSpacing = 1.sp
+                                ),
+                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 6.dp)
+                                    .testTag("dialer_number_display")
+                            )
+                        }
+                    }
+
+                    // Quick Carrier Prefix Pills when empty
+                    AnimatedVisibility(visible = state.dialedDigits.isEmpty()) {
+                        val quickPrefixes = listOf(
+                            Triple("Jazz", "0300", PakCarrier.JAZZ),
+                            Triple("Telenor", "0345", PakCarrier.TELENOR),
+                            Triple("Zong", "0312", PakCarrier.ZONG),
+                            Triple("Ufone", "0333", PakCarrier.UFONE),
+                            Triple("PTCL", "042", PakCarrier.PTCL)
+                        )
+                        LazyRow(
+                            modifier = Modifier.padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 2.dp)
+                        ) {
+                            items(quickPrefixes, key = { it.first }) { (name, prefix, carrier) ->
+                                val carrierColors = carrier.themedColors()
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            prefix.forEach { ch -> onKeyPress(ch.toString()) }
+                                        }
+                                        .border(
+                                            1.dp,
+                                            carrierColors.accent.copy(alpha = 0.35f),
+                                            RoundedCornerShape(50)
+                                        )
+                                        .testTag("quick_prefix_${name.lowercase()}"),
+                                    color = carrierColors.container,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = "$name $prefix",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = carrierColors.accent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Quick Actions when digits entered (Save Contact / Copy)
+                    AnimatedVisibility(visible = state.dialedDigits.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!isUssd && state.dialedDigits.length >= 4) {
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { onSaveToContacts() }
+                                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(50))
+                                        .testTag("quick_save_contact_chip"),
+                                    color = cs.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PersonAdd,
+                                            contentDescription = stringResource(R.string.action_save_contact),
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.action_save_contact),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = cs.onSurface
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { onCopyNumber(state.dialedDigits) }
+                                    .border(1.dp, cs.outlineVariant, RoundedCornerShape(50))
+                                    .testTag("quick_copy_number_chip"),
+                                color = cs.surfaceContainerHigh,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Copy",
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Copy",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -371,18 +429,19 @@ fun KeypadScreen(
                         .fillMaxWidth()
                         .padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 2.dp)
                 ) {
                     items(state.t9Matches, key = { it.id }) { contact ->
-                        val carrier = contact.detectedOperator?.carrier ?: PakCarrier.UNKNOWN
+                        val carrierColors = (contact.detectedOperator?.carrier ?: PakCarrier.UNKNOWN).themedColors()
                         Surface(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable { onSelectContact(contact) }
-                                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                                .border(1.dp, cs.outlineVariant, RoundedCornerShape(16.dp))
                                 .testTag("t9_match_${contact.id}"),
-                            color = SurfaceContainer,
-                            shape = RoundedCornerShape(16.dp)
+                            color = cs.surfaceContainerLow,
+                            shape = RoundedCornerShape(16.dp),
+                            shadowElevation = if (extras.isDark) 0.dp else 1.dp
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -391,34 +450,34 @@ fun KeypadScreen(
                             ) {
                                 InitialsAvatar(
                                     name = contact.name,
-                                    accentColor = carrier.accentColor,
-                                    containerColor = carrier.containerColor,
+                                    accentColor = carrierColors.accent,
+                                    containerColor = carrierColors.container,
                                     size = 32.dp
                                 )
                                 Column(modifier = Modifier.width(105.dp)) {
                                     Text(
                                         text = contact.name,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = TextPrimary,
+                                        color = cs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = contact.phoneNumber,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary,
+                                        color = cs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 IconButton(
                                     onClick = { onDialContact(contact) },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Call,
                                         contentDescription = "Call ${contact.name}",
-                                        tint = NeonGreen,
+                                        tint = cs.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -433,17 +492,18 @@ fun KeypadScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             keypadRows.forEach { rowKeys ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     rowKeys.forEach { key ->
                         DialerKeyButton(
                             key = key,
+                            isDark = extras.isDark,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onKeyPress(key.digit)
@@ -472,7 +532,6 @@ fun KeypadScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Quick USSD *101# or Clear placeholder to keep Call button centered
                 Box(
                     modifier = Modifier.size(56.dp),
                     contentAlignment = Alignment.Center
@@ -486,49 +545,52 @@ fun KeypadScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onClearAll()
                                 }
+                                .border(1.dp, cs.outlineVariant, CircleShape)
                                 .testTag("keypad_clear_button"),
-                            color = SurfaceContainerHigh,
+                            color = cs.surfaceContainer,
                             shape = CircleShape
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = "CLR",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = TextSecondary
+                                    color = cs.onSurfaceVariant
                                 )
                             }
                         }
                     }
                 }
 
-                // Primary Neon Green Call / USSD Action Pill
+                // Primary Emerald Call / Run USSD Pill
                 Button(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onDialCurrent()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonGreen,
-                        contentColor = OnNeonGreen
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary
                     ),
                     shape = RoundedCornerShape(30.dp),
-                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp),
+                    elevation = ButtonDefaults.buttonElevation(
+                        defaultElevation = if (extras.isDark) 4.dp else 6.dp
+                    ),
                     modifier = Modifier
-                        .height(60.dp)
+                        .height(58.dp)
                         .testTag("dial_call_button")
                 ) {
                     Icon(
                         imageVector = if (isUssd) Icons.Rounded.PlayArrow else Icons.Rounded.Call,
                         contentDescription = stringResource(if (isUssd) R.string.action_dial_ussd else R.string.action_call),
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = stringResource(if (isUssd) R.string.action_dial_ussd else R.string.action_call),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = OnNeonGreen
+                            color = cs.onPrimary
                         )
                     )
                 }
@@ -555,7 +617,7 @@ fun KeypadScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Backspace,
                         contentDescription = stringResource(R.string.action_backspace),
-                        tint = if (state.dialedDigits.isNotEmpty()) TextPrimary else TextMuted.copy(alpha = 0.35f),
+                        tint = if (state.dialedDigits.isNotEmpty()) cs.onSurface else extras.textMuted.copy(alpha = 0.4f),
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -568,13 +630,15 @@ fun KeypadScreen(
 @Composable
 private fun DialerKeyButton(
     key: KeypadKey,
+    isDark: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
-            .height(64.dp)
+            .height(60.dp)
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
                 onClick = onClick,
@@ -582,12 +646,12 @@ private fun DialerKeyButton(
             )
             .border(
                 width = 1.dp,
-                color = OutlineSubtle,
+                color = cs.outlineVariant,
                 shape = RoundedCornerShape(22.dp)
             ),
-        color = SurfaceContainer,
+        color = if (isDark) cs.surfaceContainer else cs.surfaceContainerLow,
         shape = RoundedCornerShape(22.dp),
-        tonalElevation = 2.dp
+        shadowElevation = if (isDark) 0.dp else 1.5.dp
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -600,7 +664,7 @@ private fun DialerKeyButton(
                     fontFamily = PoppinsFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 24.sp,
-                    color = if (key.digit == "*" || key.digit == "#") NeonGreenDim else TextPrimary
+                    color = if (key.digit == "*" || key.digit == "#") cs.primary else cs.onSurface
                 )
             )
             Text(
@@ -608,7 +672,7 @@ private fun DialerKeyButton(
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 10.sp,
                     letterSpacing = 1.1.sp,
-                    color = if (key.digit == "0") NeonGreen else TextSecondary
+                    color = if (key.digit == "0") cs.primary else cs.onSurfaceVariant
                 )
             )
         }

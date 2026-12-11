@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,25 +61,15 @@ import com.example.domain.PakCarrier
 import com.example.domain.PakOperatorDetector
 import com.example.ui.CallLogFilter
 import com.example.ui.components.OperatorBadge
-import com.example.ui.theme.EmergencyRed
-import com.example.ui.theme.IncomingBlue
-import com.example.ui.theme.MissedCallRed
-import com.example.ui.theme.NeonGreen
-import com.example.ui.theme.NeonGreenContainer
-import com.example.ui.theme.OnNeonGreen
-import com.example.ui.theme.OutlineSubtle
-import com.example.ui.theme.OutgoingGreen
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.SurfaceDeep
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.components.ThemeTogglePill
+import com.example.ui.theme.LocalPakDialExtras
 
 @Composable
 fun RecentsScreen(
     logs: List<CallLogEntity>,
     activeFilter: CallLogFilter,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onSelectFilter: (CallLogFilter) -> Unit,
     onDialLog: (CallLogEntity) -> Unit,
     onEditInKeypad: (String) -> Unit,
@@ -88,15 +78,17 @@ fun RecentsScreen(
     onGoToKeypad: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalPakDialExtras.current
     var showClearDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(SurfaceDeep)
+            .background(cs.background)
             .padding(horizontal = 16.dp)
     ) {
-        // Header
+        // Header with Day/Dark Toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -107,27 +99,40 @@ fun RecentsScreen(
             Text(
                 text = stringResource(R.string.recents_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = TextPrimary
+                color = cs.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
-            if (logs.isNotEmpty()) {
-                TextButton(
-                    onClick = { showClearDialog = true },
-                    modifier = Modifier.testTag("clear_call_logs_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        tint = EmergencyRed,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.recents_clear_all),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = EmergencyRed
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (logs.isNotEmpty()) {
+                    TextButton(
+                        onClick = { showClearDialog = true },
+                        modifier = Modifier.testTag("clear_call_logs_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = extras.emergencyAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.recents_clear_all),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = extras.emergencyAccent
+                        )
+                    }
                 }
+
+                ThemeTogglePill(
+                    isDarkTheme = isDarkTheme,
+                    onToggle = onToggleTheme
+                )
             }
         }
 
@@ -148,23 +153,86 @@ fun RecentsScreen(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = NeonGreenContainer,
-                        selectedLabelColor = NeonGreen,
-                        containerColor = SurfaceContainer,
-                        labelColor = TextSecondary
+                        selectedContainerColor = cs.primaryContainer,
+                        selectedLabelColor = if (isDarkTheme) cs.primary else cs.onPrimaryContainer,
+                        containerColor = cs.surfaceContainerLow,
+                        labelColor = cs.onSurfaceVariant
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = selected,
-                        borderColor = OutlineSubtle,
-                        selectedBorderColor = NeonGreen.copy(alpha = 0.5f)
+                        borderColor = cs.outlineVariant,
+                        selectedBorderColor = cs.primary.copy(alpha = 0.5f)
                     ),
                     modifier = Modifier.testTag("recents_filter_${filter.name.lowercase()}")
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        if (logs.isNotEmpty()) {
+            val outgoingCount = remember(logs) { logs.count { it.callDirection == CallDirection.OUTGOING } }
+            val missedCount = remember(logs) { logs.count { it.callDirection == CallDirection.MISSED } }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = cs.surfaceContainerLow,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(14.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Shown", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("${logs.size}", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                    }
+                }
+                Surface(
+                    color = cs.surfaceContainerLow,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, extras.outgoingCall.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Dialed", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("$outgoingCount", style = MaterialTheme.typography.titleSmall, color = extras.outgoingCall)
+                    }
+                }
+                Surface(
+                    color = cs.surfaceContainerLow,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, extras.missedCall.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Missed", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("$missedCount", style = MaterialTheme.typography.titleSmall, color = extras.missedCall)
+                    }
+                }
+            }
+        } else {
+            Spacer(modifier = Modifier.height(6.dp))
+        }
 
         if (logs.isEmpty()) {
             Box(
@@ -179,38 +247,40 @@ fun RecentsScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(76.dp)
                             .clip(CircleShape)
-                            .background(SurfaceContainer),
+                            .background(cs.primaryContainer)
+                            .border(1.dp, cs.primary.copy(alpha = 0.25f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = null,
-                            tint = NeonGreen,
-                            modifier = Modifier.size(34.dp)
+                            tint = cs.primary,
+                            modifier = Modifier.size(36.dp)
                         )
                     }
                     Text(
                         text = stringResource(R.string.recents_empty_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
+                        color = cs.onSurface,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         text = stringResource(R.string.recents_empty_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = cs.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Button(
                         onClick = onGoToKeypad,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonGreen,
-                            contentColor = OnNeonGreen
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary
                         ),
                         shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
                         modifier = Modifier.testTag("recents_open_keypad_button")
                     ) {
                         Icon(
@@ -234,6 +304,7 @@ fun RecentsScreen(
                 items(logs, key = { it.id }) { entry ->
                     CallLogRow(
                         entry = entry,
+                        isDarkTheme = isDarkTheme,
                         onDial = { onDialLog(entry) },
                         onEditInKeypad = { onEditInKeypad(entry.phoneNumber) },
                         onDelete = { onDeleteLog(entry.id) }
@@ -246,9 +317,9 @@ fun RecentsScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            containerColor = SurfaceContainer,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
+            textContentColor = cs.onSurfaceVariant,
             title = { Text(stringResource(R.string.confirm_clear_history_title)) },
             text = { Text(stringResource(R.string.confirm_clear_history_body)) },
             confirmButton = {
@@ -258,8 +329,8 @@ fun RecentsScreen(
                         onClearAllLogs()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmergencyRed,
-                        contentColor = TextPrimary
+                        containerColor = cs.error,
+                        contentColor = cs.onError
                     )
                 ) {
                     Text(stringResource(R.string.confirm_clear))
@@ -267,7 +338,7 @@ fun RecentsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) {
-                    Text(stringResource(R.string.cancel), color = TextSecondary)
+                    Text(stringResource(R.string.cancel), color = cs.onSurfaceVariant)
                 }
             }
         )
@@ -277,10 +348,13 @@ fun RecentsScreen(
 @Composable
 private fun CallLogRow(
     entry: CallLogEntity,
+    isDarkTheme: Boolean,
     onDial: () -> Unit,
     onEditInKeypad: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalPakDialExtras.current
     val detected = remember(entry.phoneNumber) { PakOperatorDetector.detect(entry.phoneNumber) }
     val directionIcon = when (entry.callDirection) {
         CallDirection.MISSED -> Icons.AutoMirrored.Rounded.CallMissed
@@ -288,9 +362,9 @@ private fun CallLogRow(
         CallDirection.OUTGOING -> Icons.AutoMirrored.Rounded.CallMade
     }
     val directionColor = when (entry.callDirection) {
-        CallDirection.MISSED -> MissedCallRed
-        CallDirection.INCOMING -> IncomingBlue
-        CallDirection.OUTGOING -> OutgoingGreen
+        CallDirection.MISSED -> extras.missedCall
+        CallDirection.INCOMING -> extras.incomingCall
+        CallDirection.OUTGOING -> extras.outgoingCall
     }
     val relativeTime = remember(entry.timestampMillis) {
         DateUtils.getRelativeTimeSpanString(
@@ -305,10 +379,11 @@ private fun CallLogRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .clickable { onDial() }
-            .border(1.dp, OutlineSubtle, RoundedCornerShape(20.dp))
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(20.dp))
             .testTag("call_log_item_${entry.id}"),
-        color = SurfaceContainer,
-        shape = RoundedCornerShape(20.dp)
+        color = cs.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = if (isDarkTheme) 0.dp else 1.dp
     ) {
         Row(
             modifier = Modifier
@@ -337,13 +412,13 @@ private fun CallLogRow(
                 Text(
                     text = entry.contactName ?: PakOperatorDetector.formatForDisplay(entry.phoneNumber),
                     style = MaterialTheme.typography.titleMedium.copy(
-                        color = if (entry.callDirection == CallDirection.MISSED) MissedCallRed else TextPrimary
+                        color = if (entry.callDirection == CallDirection.MISSED) extras.missedCall else cs.onSurface
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -353,7 +428,7 @@ private fun CallLogRow(
                         Text(
                             text = PakOperatorDetector.formatForDisplay(entry.phoneNumber),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -364,7 +439,7 @@ private fun CallLogRow(
                     Text(
                         text = relativeTime,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        color = extras.textMuted,
                         maxLines = 1
                     )
                 }
@@ -372,41 +447,41 @@ private fun CallLogRow(
 
             IconButton(
                 onClick = onEditInKeypad,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Dialpad,
                     contentDescription = "Edit in Keypad",
-                    tint = TextSecondary,
+                    tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
 
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "Delete log",
-                    tint = TextMuted,
+                    tint = extras.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
 
             Surface(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .clickable { onDial() },
-                color = NeonGreenContainer,
+                color = cs.primaryContainer,
                 shape = CircleShape
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Call,
                         contentDescription = "Dial ${entry.phoneNumber}",
-                        tint = NeonGreen,
+                        tint = cs.primary,
                         modifier = Modifier.size(20.dp)
                     )
                 }

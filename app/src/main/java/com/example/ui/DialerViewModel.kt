@@ -1,33 +1,21 @@
 package com.example.ui
 
-import android.Manifest
 import android.app.Application
-import android.app.role.RoleManager
-import android.content.Context
-import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.telecom.TelecomManager
-import android.telephony.TelephonyManager
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ContactItem
 import com.example.data.DeviceContactsReader
 import com.example.data.DialerRepository
+import com.example.data.ThemePreferences
 import com.example.data.local.CallDirection
 import com.example.data.local.CallLogEntity
 import com.example.data.local.PakDialDatabase
 import com.example.domain.DetectedOperator
 import com.example.domain.PakCarrier
 import com.example.domain.PakOperatorDetector
-import com.example.telecom.CallManager
-import com.example.telecom.RealCallUiState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,7 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class DialerTab {
@@ -53,24 +40,15 @@ enum class CallLogFilter(val label: String) {
     OUTGOING("Outgoing")
 }
 
-data class UssdModalState(
-    val code: String,
-    val carrierLabel: String,
-    val isLoading: Boolean = true,
-    val message: String = ""
-)
-
 sealed class DialerEvent {
     data class LaunchTelDial(val uri: Uri) : DialerEvent()
-    data class LaunchDirectCall(val uri: Uri) : DialerEvent()
-    data object RequestCallPhonePermission : DialerEvent()
-    data object RequestDefaultDialerRole : DialerEvent()
     data class LaunchSms(val phoneNumber: String) : DialerEvent()
     data class LaunchSaveSystemContact(val phoneNumber: String) : DialerEvent()
     data class ShowMessage(val message: String) : DialerEvent()
 }
 
 data class DialerUiState(
+    val isDarkTheme: Boolean = false,
     val selectedTab: DialerTab = DialerTab.KEYPAD,
     val dialedDigits: String = "",
     val formattedDisplay: String = "",
@@ -83,22 +61,15 @@ data class DialerUiState(
     val contacts: List<ContactItem> = emptyList(),
     val contactSearchQuery: String = "",
     val hasContactsPermission: Boolean = false,
-    val isDefaultDialer: Boolean = false,
     val selectedUssdCarrier: PakCarrier? = null,
-    val customUssdInput: String = "",
-    val activeCall: RealCallUiState? = null,
-    val activeCallContactName: String? = null,
-    val ussdModal: UssdModalState? = null
+    val customUssdInput: String = ""
 )
 
 class DialerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository: DialerRepository
-    private val telecomManager: TelecomManager? =
-        application.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-
+    private val themePreferences = ThemePreferences(application)
     private var toneGenerator: ToneGenerator? = null
-    private var pendingCallNumber: String? = null
 
     init {
         val db = PakDialDatabase.getInstance(application)
@@ -123,10 +94,8 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
     private val callLogFilter = MutableStateFlow(CallLogFilter.ALL)
     private val contactSearchQuery = MutableStateFlow("")
     private val hasContactsPermission = MutableStateFlow(repository.hasDeviceContactsPermission())
-    private val isDefaultDialer = MutableStateFlow(checkIsDefaultDialer())
     private val selectedUssdCarrier = MutableStateFlow<PakCarrier?>(null)
     private val customUssdInput = MutableStateFlow("")
-    private val ussdModal = MutableStateFlow<UssdModalState?>(null)
 
     private val _events = MutableSharedFlow<DialerEvent>()
     val events: SharedFlow<DialerEvent> = _events.asSharedFlow()
@@ -136,9 +105,9 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
         dialedDigits,
         usePlus92Format,
         dtmfSoundEnabled,
-        isDefaultDialer
-    ) { tab, digits, plus92, sound, defaultDialer ->
-        KeypadBundle(tab, digits, plus92, sound, defaultDialer)
+        themePreferences.isDarkModeFlow
+    ) { tab, digits, plus92, sound, isDark ->
+        KeypadBundle(tab, digits, plus92, sound, isDark)
     }
 
     private val filterStateFlow = combine(
@@ -151,17 +120,12 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
         FilterBundle(logFilter, search, hasPerm, ussdCarrier, customUssd)
     }
 
-    private val callOverlayStateFlow = combine(CallManager.activeCall, ussdModal) { call, ussd ->
-        call to ussd
-    }
-
     val uiState: StateFlow<DialerUiState> = combine(
         keypadStateFlow,
         filterStateFlow,
         repository.callLogsFlow,
-        repository.mergedContactsFlow,
-        callOverlayStateFlow
-    ) { keypad, filters, logs, allContacts, overlay ->
+        repository.mergedContactsFlow
+    ) { keypad, filters, logs, allContacts ->
         val filteredLogs = when (filters.logFilter) {
             CallLogFilter.ALL -> logs
             CallLogFilter.MISSED -> logs.filter { it.callDirection == CallDirection.MISSED }
@@ -189,15 +153,8 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
             }.take(6)
         }
 
-        val realCall = overlay.first
-        val resolvedCallName = realCall?.let { call ->
-            allContacts.firstOrNull {
-                PakOperatorDetector.normalizeToLocal(it.phoneNumber) ==
-                    PakOperatorDetector.normalizeToLocal(call.phoneNumber)
-            }?.name
-        }
-
         DialerUiState(
+            isDarkTheme = keypad.isDark,
             selectedTab = keypad.tab,
             dialedDigits = keypad.digits,
             formattedDisplay = PakOperatorDetector.formatForDisplay(keypad.digits),
@@ -210,29 +167,21 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
             contacts = filteredContacts,
             contactSearchQuery = filters.search,
             hasContactsPermission = filters.hasPerm,
-            isDefaultDialer = keypad.isDefaultDialer,
             selectedUssdCarrier = filters.ussdCarrier,
-            customUssdInput = filters.customUssd,
-            activeCall = realCall,
-            activeCallContactName = resolvedCallName,
-            ussdModal = overlay.second
+            customUssdInput = filters.customUssd
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = DialerUiState(
-            hasContactsPermission = repository.hasDeviceContactsPermission(),
-            isDefaultDialer = checkIsDefaultDialer()
+            hasContactsPermission = repository.hasDeviceContactsPermission()
         )
     )
 
-    fun refreshDefaultDialerStatus() {
-        isDefaultDialer.value = checkIsDefaultDialer()
-    }
-
-    fun requestDefaultDialerRole() {
+    fun toggleTheme() {
+        val next = !uiState.value.isDarkTheme
         viewModelScope.launch {
-            _events.emit(DialerEvent.RequestDefaultDialerRole)
+            themePreferences.setDarkMode(next)
         }
     }
 
@@ -314,171 +263,16 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
                 PakOperatorDetector.normalizeToLocal(cleaned)
         }?.name
 
-        val detected = PakOperatorDetector.detect(cleaned)
-
         viewModelScope.launch {
             repository.logCall(
                 phoneNumber = cleaned,
                 contactName = matchedName,
                 direction = CallDirection.OUTGOING
             )
-        }
-
-        if (cleaned.startsWith("*") || cleaned.contains("#")) {
-            executeRealUssd(cleaned, detected)
-            return
-        }
-
-        placeRealPhoneCall(cleaned)
-    }
-
-    private fun placeRealPhoneCall(cleanedNumber: String) {
-        val app = getApplication<Application>()
-        val hasCallPermission = ContextCompat.checkSelfPermission(
-            app,
-            Manifest.permission.CALL_PHONE
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (!hasCallPermission) {
-            pendingCallNumber = cleanedNumber
-            viewModelScope.launch {
-                _events.emit(DialerEvent.RequestCallPhonePermission)
-            }
-            return
-        }
-
-        executeVerifiedRealCall(cleanedNumber)
-    }
-
-    private fun executeVerifiedRealCall(cleanedNumber: String) {
-        val telUri = PakOperatorDetector.buildTelUri(cleanedNumber)
-        val defaultDialer = checkIsDefaultDialer()
-        isDefaultDialer.value = defaultDialer
-        val isEmergency = PakOperatorDetector.detect(cleanedNumber)?.carrier == PakCarrier.EMERGENCY
-
-        if (defaultDialer && telecomManager != null) {
-            try {
-                telecomManager.placeCall(telUri, Bundle())
-                return
-            } catch (_: SecurityException) {
-            } catch (_: Exception) {
-            }
-        }
-
-        viewModelScope.launch {
-            if (isEmergency && !defaultDialer) {
-                _events.emit(DialerEvent.LaunchTelDial(telUri))
-            } else {
-                _events.emit(DialerEvent.LaunchDirectCall(telUri))
-            }
+            val telUri = PakOperatorDetector.buildTelUri(cleaned)
+            _events.emit(DialerEvent.LaunchTelDial(telUri))
         }
     }
-
-    fun onCallPhonePermissionResult(granted: Boolean) {
-        val number = pendingCallNumber ?: return
-        pendingCallNumber = null
-        if (granted) {
-            executeVerifiedRealCall(number)
-        } else {
-            val telUri = PakOperatorDetector.buildTelUri(number)
-            viewModelScope.launch {
-                _events.emit(DialerEvent.LaunchTelDial(telUri))
-            }
-        }
-    }
-
-    private fun executeRealUssd(code: String, detected: DetectedOperator?) {
-        val app = getApplication<Application>()
-        val hasCallPermission = ContextCompat.checkSelfPermission(
-            app,
-            Manifest.permission.CALL_PHONE
-        ) == PackageManager.PERMISSION_GRANTED
-        val telephonyManager =
-            app.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && hasCallPermission && telephonyManager != null) {
-            val carrierLabel = detected?.subtitle ?: "Network Service"
-            ussdModal.value = UssdModalState(
-                code = code,
-                carrierLabel = carrierLabel,
-                isLoading = true
-            )
-            try {
-                telephonyManager.sendUssdRequest(
-                    code,
-                    object : TelephonyManager.UssdResponseCallback() {
-                        override fun onReceiveUssdResponse(
-                            telephonyManager: TelephonyManager,
-                            request: String,
-                            response: CharSequence
-                        ) {
-                            ussdModal.update {
-                                it?.copy(isLoading = false, message = response.toString())
-                            }
-                        }
-
-                        override fun onReceiveUssdResponseFailed(
-                            telephonyManager: TelephonyManager,
-                            request: String,
-                            failureCode: Int
-                        ) {
-                            ussdModal.update {
-                                it?.copy(
-                                    isLoading = false,
-                                    message = "Carrier SIM unavailable or returned code $failureCode. Tap Dial via SIM to execute $code directly."
-                                )
-                            }
-                        }
-                    },
-                    Handler(Looper.getMainLooper())
-                )
-                return
-            } catch (_: Throwable) {
-                ussdModal.value = null
-            }
-        }
-
-        // Direct carrier call/dial fallback with %23 encoding
-        val telUri = PakOperatorDetector.buildTelUri(code)
-        viewModelScope.launch {
-            if (hasCallPermission) {
-                _events.emit(DialerEvent.LaunchDirectCall(telUri))
-            } else {
-                _events.emit(DialerEvent.LaunchTelDial(telUri))
-            }
-        }
-    }
-
-    fun dismissUssdModal() {
-        ussdModal.value = null
-    }
-
-    fun dialUssdViaSim() {
-        val code = ussdModal.value?.code ?: return
-        ussdModal.value = null
-        val telUri = PakOperatorDetector.buildTelUri(code)
-        val hasCallPermission = ContextCompat.checkSelfPermission(
-            getApplication(),
-            Manifest.permission.CALL_PHONE
-        ) == PackageManager.PERMISSION_GRANTED
-        viewModelScope.launch {
-            if (hasCallPermission) {
-                _events.emit(DialerEvent.LaunchDirectCall(telUri))
-            } else {
-                _events.emit(DialerEvent.LaunchTelDial(telUri))
-            }
-        }
-    }
-
-    // Real android.telecom.Call controls delegated to CallManager
-    fun answerIncomingCall() = CallManager.answer()
-    fun rejectIncomingCall() = CallManager.reject()
-    fun toggleInCallMute() = CallManager.toggleMute()
-    fun toggleInCallSpeaker() = CallManager.toggleSpeaker()
-    fun toggleInCallHold() = CallManager.toggleHold()
-    fun toggleInCallKeypad() = CallManager.toggleKeypad()
-    fun pressInCallDtmf(digit: String) = CallManager.pressDtmf(digit)
-    fun endActiveCall() = CallManager.disconnect()
 
     fun sendSms(phoneNumber: String) {
         val cleaned = PakOperatorDetector.stripFormatting(phoneNumber)
@@ -570,16 +364,6 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
         dialNumber(code, explicitName = "Custom USSD")
     }
 
-    private fun checkIsDefaultDialer(): Boolean {
-        val app = getApplication<Application>()
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val roleManager = app.getSystemService(Context.ROLE_SERVICE) as? RoleManager
-            roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
-        } else {
-            telecomManager?.defaultDialerPackage == app.packageName
-        }
-    }
-
     private fun playDtmfTone(symbol: String) {
         val tone = when (symbol) {
             "0" -> ToneGenerator.TONE_DTMF_0
@@ -616,7 +400,7 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
         val digits: String,
         val plus92: Boolean,
         val sound: Boolean,
-        val isDefaultDialer: Boolean
+        val isDark: Boolean
     )
 
     private data class FilterBundle(

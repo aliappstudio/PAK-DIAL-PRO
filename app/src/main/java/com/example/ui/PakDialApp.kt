@@ -1,27 +1,20 @@
 package com.example.ui
 
 import android.Manifest
-import android.app.role.RoleManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.ContactsContract
-import android.telecom.TelecomManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,6 +34,7 @@ import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -70,18 +64,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.ui.screens.ContactsScreen
-import com.example.ui.screens.InCallScreen
 import com.example.ui.screens.KeypadScreen
 import com.example.ui.screens.RecentsScreen
 import com.example.ui.screens.UssdEmergencyScreen
-import com.example.ui.screens.UssdResponseDialog
-import com.example.ui.theme.NeonGreen
-import com.example.ui.theme.NeonGreenContainer
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerLow
-import com.example.ui.theme.SurfaceDeep
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.LocalPakDialExtras
 import kotlinx.coroutines.launch
 
 private data class NavTabMeta(
@@ -129,6 +115,8 @@ fun PakDialApp(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalPakDialExtras.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -136,18 +124,6 @@ fun PakDialApp(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         viewModel.onContactsPermissionResult(granted)
-    }
-
-    val callPhonePermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        viewModel.onCallPhonePermissionResult(granted)
-    }
-
-    val defaultDialerRoleLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        viewModel.refreshDefaultDialerStatus()
     }
 
     val copyToClipboard: (String) -> Unit = { text ->
@@ -158,7 +134,7 @@ fun PakDialApp(
         }
     }
 
-    // Handle one-off Android Intents & permission requests cleanly
+    // Launch default phone dialer via tel: URI, SMS, or Contacts insert
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -170,53 +146,6 @@ fun PakDialApp(
                         context.startActivity(dialIntent)
                     } catch (_: Exception) {
                         snackbarHostState.showSnackbar(context.getString(R.string.no_dialer_found))
-                    }
-                }
-                is DialerEvent.LaunchDirectCall -> {
-                    val callIntent = Intent(Intent.ACTION_CALL, event.uri).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        context.startActivity(callIntent)
-                    } catch (_: SecurityException) {
-                        val fallback = Intent(Intent.ACTION_DIAL, event.uri).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        try {
-                            context.startActivity(fallback)
-                        } catch (_: Exception) {
-                            snackbarHostState.showSnackbar(context.getString(R.string.no_dialer_found))
-                        }
-                    } catch (_: Exception) {
-                        snackbarHostState.showSnackbar(context.getString(R.string.no_dialer_found))
-                    }
-                }
-                DialerEvent.RequestCallPhonePermission -> {
-                    callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
-                }
-                DialerEvent.RequestDefaultDialerRole -> {
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
-                            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
-                                defaultDialerRoleLauncher.launch(
-                                    roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER)
-                                )
-                            } else {
-                                snackbarHostState.showSnackbar("Default Dialer role unavailable on this device")
-                            }
-                        } else {
-                            @Suppress("DEPRECATION")
-                            val intent = Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).apply {
-                                putExtra(
-                                    TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME,
-                                    context.packageName
-                                )
-                            }
-                            defaultDialerRoleLauncher.launch(intent)
-                        }
-                    } catch (_: Exception) {
-                        snackbarHostState.showSnackbar("Could not open Default Phone selector")
                     }
                 }
                 is DialerEvent.LaunchSms -> {
@@ -248,118 +177,114 @@ fun PakDialApp(
         }
     }
 
-    // Back press handles active call or secondary tabs
-    BackHandler(enabled = state.activeCall != null) {
-        viewModel.endActiveCall()
-    }
-    BackHandler(enabled = state.activeCall == null && state.selectedTab != DialerTab.KEYPAD) {
+    BackHandler(enabled = state.selectedTab != DialerTab.KEYPAD) {
         viewModel.selectTab(DialerTab.KEYPAD)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(SurfaceDeep)
+            .background(cs.background)
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(SurfaceDeep)
-        ) {
-            val isExpandedWidth = maxWidth >= 700.dp
+        val isExpandedWidth = maxWidth >= 700.dp
 
-            if (isExpandedWidth) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
+        if (isExpandedWidth) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            ) {
+                NavigationRail(
+                    containerColor = cs.surfaceContainerLow,
+                    contentColor = cs.onSurface,
+                    modifier = Modifier.fillMaxHeight()
                 ) {
-                    NavigationRail(
-                        containerColor = SurfaceContainerLow,
-                        contentColor = TextPrimary,
-                        modifier = Modifier.fillMaxHeight()
-                    ) {
-                        navTabs.forEach { item ->
-                            val selected = state.selectedTab == item.tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { viewModel.selectTab(item.tab) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(item.labelRes),
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = NeonGreen,
-                                    selectedTextColor = NeonGreen,
-                                    indicatorColor = NeonGreenContainer,
-                                    unselectedIconColor = TextMuted,
-                                    unselectedTextColor = TextMuted
-                                ),
-                                modifier = Modifier.testTag(item.testTag)
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Scaffold(
-                            containerColor = SurfaceDeep,
-                            snackbarHost = {
-                                SnackbarHost(hostState = snackbarHostState) { data ->
-                                    Snackbar(
-                                        snackbarData = data,
-                                        containerColor = SurfaceContainer,
-                                        contentColor = TextPrimary,
-                                        actionColor = NeonGreen
-                                    )
-                                }
+                    navTabs.forEach { item ->
+                        val selected = state.selectedTab == item.tab
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { viewModel.selectTab(item.tab) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = stringResource(item.labelRes)
+                                )
                             },
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .widthIn(max = 600.dp)
-                        ) { innerPadding ->
-                            TabContentHost(
-                                state = state,
-                                viewModel = viewModel,
-                                onRequestContactsPermission = {
-                                    contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                                },
-                                onCopyText = copyToClipboard,
-                                modifier = Modifier.padding(innerPadding)
-                            )
-                        }
+                            label = {
+                                Text(
+                                    text = stringResource(item.labelRes),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = if (state.isDarkTheme) cs.primary else cs.onPrimaryContainer,
+                                selectedTextColor = if (state.isDarkTheme) cs.primary else cs.onPrimaryContainer,
+                                indicatorColor = cs.primaryContainer,
+                                unselectedIconColor = extras.textMuted,
+                                unselectedTextColor = extras.textMuted
+                            ),
+                            modifier = Modifier.testTag(item.testTag)
+                        )
                     }
                 }
-            } else {
-                Scaffold(
-                    containerColor = SurfaceDeep,
-                    contentWindowInsets = WindowInsets.safeDrawing,
-                    snackbarHost = {
-                        SnackbarHost(hostState = snackbarHostState) { data ->
-                            Snackbar(
-                                snackbarData = data,
-                                containerColor = SurfaceContainer,
-                                contentColor = TextPrimary,
-                                actionColor = NeonGreen
-                            )
-                        }
-                    },
-                    bottomBar = {
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Scaffold(
+                        containerColor = cs.background,
+                        snackbarHost = {
+                            SnackbarHost(hostState = snackbarHostState) { data ->
+                                Snackbar(
+                                    snackbarData = data,
+                                    containerColor = cs.surfaceContainerHigh,
+                                    contentColor = cs.onSurface,
+                                    actionColor = cs.primary
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .widthIn(max = 600.dp)
+                    ) { innerPadding ->
+                        TabContentHost(
+                            state = state,
+                            viewModel = viewModel,
+                            onRequestContactsPermission = {
+                                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            },
+                            onCopyText = copyToClipboard,
+                            modifier = Modifier.padding(innerPadding)
+                        )
+                    }
+                }
+            }
+        } else {
+            Scaffold(
+                containerColor = cs.background,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = cs.surfaceContainerHigh,
+                            contentColor = cs.onSurface,
+                            actionColor = cs.primary
+                        )
+                    }
+                },
+                bottomBar = {
+                    Column {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = cs.outlineVariant
+                        )
                         NavigationBar(
-                            containerColor = SurfaceContainerLow,
-                            tonalElevation = 4.dp,
+                            containerColor = cs.surfaceContainerLow,
+                            tonalElevation = if (state.isDarkTheme) 2.dp else 0.dp,
                             windowInsets = WindowInsets.navigationBars
                         ) {
                             navTabs.forEach { item ->
@@ -380,69 +305,38 @@ fun PakDialApp(
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = NeonGreen,
-                                        selectedTextColor = NeonGreen,
-                                        indicatorColor = NeonGreenContainer,
-                                        unselectedIconColor = TextMuted,
-                                        unselectedTextColor = TextMuted
+                                        selectedIconColor = if (state.isDarkTheme) cs.primary else cs.onPrimaryContainer,
+                                        selectedTextColor = if (state.isDarkTheme) cs.primary else cs.onPrimaryContainer,
+                                        indicatorColor = cs.primaryContainer,
+                                        unselectedIconColor = extras.textMuted,
+                                        unselectedTextColor = extras.textMuted
                                     ),
                                     modifier = Modifier.testTag(item.testTag)
                                 )
                             }
                         }
                     }
-                ) { innerPadding ->
-                    Box(
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    TabContentHost(
+                        state = state,
+                        viewModel = viewModel,
+                        onRequestContactsPermission = {
+                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                        },
+                        onCopyText = copyToClipboard,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        TabContentHost(
-                            state = state,
-                            viewModel = viewModel,
-                            onRequestContactsPermission = {
-                                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                            },
-                            onCopyText = copyToClipboard,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 600.dp)
-                        )
-                    }
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp)
+                    )
                 }
             }
-        }
-
-        // Full-Screen In-App Calling UI driven by real Android Telecom InCallService
-        AnimatedVisibility(
-            visible = state.activeCall != null,
-            enter = fadeIn() + slideInVertically { it / 3 },
-            exit = fadeOut() + slideOutVertically { it / 3 }
-        ) {
-            state.activeCall?.let { callState ->
-                InCallScreen(
-                    callState = callState,
-                    resolvedContactName = state.activeCallContactName,
-                    onAnswer = viewModel::answerIncomingCall,
-                    onReject = viewModel::rejectIncomingCall,
-                    onToggleMute = viewModel::toggleInCallMute,
-                    onToggleSpeaker = viewModel::toggleInCallSpeaker,
-                    onToggleHold = viewModel::toggleInCallHold,
-                    onToggleKeypad = viewModel::toggleInCallKeypad,
-                    onDtmfPress = viewModel::pressInCallDtmf,
-                    onEndCall = viewModel::endActiveCall
-                )
-            }
-        }
-
-        // In-App USSD Response Modal
-        state.ussdModal?.let { modalState ->
-            UssdResponseDialog(
-                modalState = modalState,
-                onDismiss = viewModel::dismissUssdModal,
-                onOpenSystemDialer = viewModel::dialUssdViaSim
-            )
         }
     }
 }
@@ -469,7 +363,7 @@ private fun TabContentHost(
                 onClearAll = viewModel::onClearDigits,
                 onTogglePlus92 = viewModel::togglePlus92Formatting,
                 onToggleSound = viewModel::toggleDtmfSound,
-                onRequestDefaultDialer = viewModel::requestDefaultDialerRole,
+                onToggleTheme = viewModel::toggleTheme,
                 onDialCurrent = viewModel::dialCurrentNumber,
                 onSelectContact = { contact ->
                     viewModel.setDialedNumber(contact.phoneNumber)
@@ -483,6 +377,8 @@ private fun TabContentHost(
             DialerTab.RECENTS -> RecentsScreen(
                 logs = state.callLogs,
                 activeFilter = state.callLogFilter,
+                isDarkTheme = state.isDarkTheme,
+                onToggleTheme = viewModel::toggleTheme,
                 onSelectFilter = viewModel::setCallLogFilter,
                 onDialLog = { log ->
                     viewModel.dialNumber(log.phoneNumber, log.contactName)
@@ -499,6 +395,8 @@ private fun TabContentHost(
                 contacts = state.contacts,
                 searchQuery = state.contactSearchQuery,
                 hasContactsPermission = state.hasContactsPermission,
+                isDarkTheme = state.isDarkTheme,
+                onToggleTheme = viewModel::toggleTheme,
                 onSearchChange = viewModel::updateContactSearch,
                 onRequestContactsPermission = onRequestContactsPermission,
                 onAddContact = viewModel::addLocalContact,
@@ -514,6 +412,8 @@ private fun TabContentHost(
             DialerTab.USSD_HELP -> UssdEmergencyScreen(
                 selectedCarrier = state.selectedUssdCarrier,
                 customUssdInput = state.customUssdInput,
+                isDarkTheme = state.isDarkTheme,
+                onToggleTheme = viewModel::toggleTheme,
                 onSelectCarrier = viewModel::selectUssdCarrier,
                 onCustomUssdChange = viewModel::updateCustomUssdInput,
                 onDialCustomUssd = viewModel::dialCustomUssd,
