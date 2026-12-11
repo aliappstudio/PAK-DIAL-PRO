@@ -1,12 +1,15 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.role.RoleManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.ContactsContract
+import android.telecom.TelecomManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -138,7 +141,13 @@ fun PakDialApp(
     val callPhonePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        viewModel.onCallPermissionResult(granted)
+        viewModel.onCallPhonePermissionResult(granted)
+    }
+
+    val defaultDialerRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.refreshDefaultDialerStatus()
     }
 
     val copyToClipboard: (String) -> Unit = { text ->
@@ -149,7 +158,7 @@ fun PakDialApp(
         }
     }
 
-    // Handle one-off Android Intents & messages cleanly
+    // Handle one-off Android Intents & permission requests cleanly
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -182,8 +191,33 @@ fun PakDialApp(
                         snackbarHostState.showSnackbar(context.getString(R.string.no_dialer_found))
                     }
                 }
-                is DialerEvent.RequestCallPermissionThenDial -> {
+                DialerEvent.RequestCallPhonePermission -> {
                     callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+                }
+                DialerEvent.RequestDefaultDialerRole -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+                            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                                defaultDialerRoleLauncher.launch(
+                                    roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER)
+                                )
+                            } else {
+                                snackbarHostState.showSnackbar("Default Dialer role unavailable on this device")
+                            }
+                        } else {
+                            @Suppress("DEPRECATION")
+                            val intent = Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).apply {
+                                putExtra(
+                                    TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME,
+                                    context.packageName
+                                )
+                            }
+                            defaultDialerRoleLauncher.launch(intent)
+                        }
+                    } catch (_: Exception) {
+                        snackbarHostState.showSnackbar("Could not open Default Phone selector")
+                    }
                 }
                 is DialerEvent.LaunchSms -> {
                     val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${event.phoneNumber}")).apply {
@@ -214,7 +248,7 @@ fun PakDialApp(
         }
     }
 
-    // Back press closes active in-app call or returns to Keypad from secondary tabs
+    // Back press handles active call or secondary tabs
     BackHandler(enabled = state.activeCall != null) {
         viewModel.endActiveCall()
     }
@@ -380,7 +414,7 @@ fun PakDialApp(
             }
         }
 
-        // Full-Screen In-App Calling Overlay
+        // Full-Screen In-App Calling UI driven by real Android Telecom InCallService
         AnimatedVisibility(
             visible = state.activeCall != null,
             enter = fadeIn() + slideInVertically { it / 3 },
@@ -389,23 +423,25 @@ fun PakDialApp(
             state.activeCall?.let { callState ->
                 InCallScreen(
                     callState = callState,
+                    resolvedContactName = state.activeCallContactName,
+                    onAnswer = viewModel::answerIncomingCall,
+                    onReject = viewModel::rejectIncomingCall,
                     onToggleMute = viewModel::toggleInCallMute,
                     onToggleSpeaker = viewModel::toggleInCallSpeaker,
                     onToggleHold = viewModel::toggleInCallHold,
                     onToggleKeypad = viewModel::toggleInCallKeypad,
                     onDtmfPress = viewModel::pressInCallDtmf,
-                    onHandoffToSim = viewModel::handoffActiveCallToSim,
                     onEndCall = viewModel::endActiveCall
                 )
             }
         }
 
-        // In-App USSD Runner Modal
+        // In-App USSD Response Modal
         state.ussdModal?.let { modalState ->
             UssdResponseDialog(
                 modalState = modalState,
                 onDismiss = viewModel::dismissUssdModal,
-                onOpenSystemDialer = viewModel::openUssdInSystemDialer
+                onOpenSystemDialer = viewModel::dialUssdViaSim
             )
         }
     }
@@ -433,6 +469,7 @@ private fun TabContentHost(
                 onClearAll = viewModel::onClearDigits,
                 onTogglePlus92 = viewModel::togglePlus92Formatting,
                 onToggleSound = viewModel::toggleDtmfSound,
+                onRequestDefaultDialer = viewModel::requestDefaultDialerRole,
                 onDialCurrent = viewModel::dialCurrentNumber,
                 onSelectContact = { contact ->
                     viewModel.setDialedNumber(contact.phoneNumber)

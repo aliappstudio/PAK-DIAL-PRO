@@ -103,6 +103,7 @@ fun KeypadScreen(
     onClearAll: () -> Unit,
     onTogglePlus92: () -> Unit,
     onToggleSound: () -> Unit,
+    onRequestDefaultDialer: () -> Unit,
     onDialCurrent: () -> Unit,
     onSelectContact: (ContactItem) -> Unit,
     onDialContact: (ContactItem) -> Unit,
@@ -153,6 +154,33 @@ fun KeypadScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            if (!state.isDefaultDialer) {
+                                onRequestDefaultDialer()
+                            }
+                        }
+                        .border(
+                            width = 1.dp,
+                            color = if (state.isDefaultDialer) NeonGreen.copy(alpha = 0.5f) else OutlineStrong,
+                            shape = RoundedCornerShape(50)
+                        )
+                        .testTag("default_dialer_status_pill"),
+                    color = if (state.isDefaultDialer) NeonGreenContainer else SurfaceContainer,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (state.isDefaultDialer) R.string.default_dialer_badge else R.string.set_default_dialer_cta
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (state.isDefaultDialer) NeonGreen else TextSecondary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))

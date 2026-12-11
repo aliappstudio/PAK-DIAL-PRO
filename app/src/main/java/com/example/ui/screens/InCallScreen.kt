@@ -27,20 +27,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,12 +67,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.AlertDialog
 import com.example.R
 import com.example.domain.PakCarrier
 import com.example.domain.PakOperatorDetector
-import com.example.ui.ActiveCallState
-import com.example.ui.CallStatus
+import com.example.telecom.RealCallPhase
+import com.example.telecom.RealCallUiState
 import com.example.ui.UssdModalState
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.OperatorBadge
@@ -100,18 +99,22 @@ private val inCallDtmfRows = listOf(
 
 @Composable
 fun InCallScreen(
-    callState: ActiveCallState,
+    callState: RealCallUiState,
+    resolvedContactName: String?,
+    onAnswer: () -> Unit,
+    onReject: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onToggleHold: () -> Unit,
     onToggleKeypad: () -> Unit,
     onDtmfPress: (String) -> Unit,
-    onHandoffToSim: () -> Unit,
     onEndCall: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val carrier = callState.detectedOperator?.carrier ?: PakCarrier.UNKNOWN
+    val displayTitle = resolvedContactName ?: callState.callerName
+        ?: PakOperatorDetector.formatForDisplay(callState.phoneNumber)
 
     val infiniteTransition = rememberInfiniteTransition(label = "callPulse")
     val pulseScale by infiniteTransition.animateFloat(
@@ -124,16 +127,20 @@ fun InCallScreen(
         label = "pulseScale"
     )
 
-    val statusText = when (callState.status) {
-        CallStatus.DIALING -> stringResource(R.string.call_status_dialing)
-        CallStatus.RINGING -> stringResource(R.string.call_status_ringing)
-        CallStatus.CONNECTED -> if (callState.isOnHold) {
-            stringResource(R.string.call_status_hold)
-        } else {
-            formatCallDuration(callState.elapsedSeconds)
-        }
-        CallStatus.ENDED -> stringResource(R.string.call_status_ended)
+    val statusText = when (callState.phase) {
+        RealCallPhase.DIALING -> stringResource(R.string.call_status_dialing)
+        RealCallPhase.CONNECTING -> stringResource(R.string.call_status_connecting)
+        RealCallPhase.RINGING_INCOMING -> stringResource(R.string.call_status_incoming)
+        RealCallPhase.RINGING_OUTGOING -> stringResource(R.string.call_status_ringing)
+        RealCallPhase.ACTIVE -> formatCallDuration(callState.elapsedSeconds)
+        RealCallPhase.HOLDING -> stringResource(R.string.call_status_hold)
+        RealCallPhase.DISCONNECTED -> stringResource(R.string.call_status_ended)
     }
+
+    val isRinging = callState.phase == RealCallPhase.DIALING ||
+        callState.phase == RealCallPhase.CONNECTING ||
+        callState.phase == RealCallPhase.RINGING_INCOMING ||
+        callState.phase == RealCallPhase.RINGING_OUTGOING
 
     Box(
         modifier = modifier
@@ -158,52 +165,24 @@ fun InCallScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Bar: Carrier Detection & Direct SIM Bridge
+            // Top Carrier Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (callState.detectedOperator != null) {
-                    OperatorBadge(detected = callState.detectedOperator, compact = true)
+                    OperatorBadge(detected = callState.detectedOperator, compact = false)
                 } else {
                     Surface(
                         color = NeonGreenContainer,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = "PakDial Call",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NeonGreen,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable { onHandoffToSim() }
-                        .border(1.dp, OutlineSubtle, RoundedCornerShape(50))
-                        .testTag("incall_sim_handoff_button"),
-                    color = SurfaceContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SimCard,
-                            contentDescription = null,
-                            tint = NeonGreen,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.call_action_carrier_sim),
+                            text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary
+                            color = NeonGreen,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -216,7 +195,7 @@ fun InCallScreen(
                 modifier = Modifier.padding(vertical = 12.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (callState.status == CallStatus.DIALING || callState.status == CallStatus.RINGING) {
+                    if (isRinging) {
                         Box(
                             modifier = Modifier
                                 .size(132.dp)
@@ -234,7 +213,7 @@ fun InCallScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         InitialsAvatar(
-                            name = callState.contactName ?: callState.phoneNumber,
+                            name = displayTitle,
                             accentColor = carrier.accentColor,
                             containerColor = carrier.containerColor,
                             size = 94.dp
@@ -245,7 +224,7 @@ fun InCallScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = callState.contactName ?: PakOperatorDetector.formatForDisplay(callState.phoneNumber),
+                    text = displayTitle,
                     style = MaterialTheme.typography.displayMedium.copy(
                         fontFamily = PoppinsFontFamily,
                         fontWeight = FontWeight.SemiBold,
@@ -258,7 +237,7 @@ fun InCallScreen(
                     modifier = Modifier.testTag("incall_caller_name")
                 )
 
-                if (callState.contactName != null) {
+                if (resolvedContactName != null || callState.callerName != null) {
                     Text(
                         text = PakOperatorDetector.formatForDisplay(callState.phoneNumber),
                         style = MaterialTheme.typography.bodyLarge,
@@ -267,12 +246,10 @@ fun InCallScreen(
                 }
 
                 Surface(
-                    color = if (callState.status == CallStatus.CONNECTED && !callState.isOnHold) {
-                        NeonGreenContainer
-                    } else if (callState.isOnHold) {
-                        UfoneAccent.copy(alpha = 0.18f)
-                    } else {
-                        SurfaceContainer
+                    color = when (callState.phase) {
+                        RealCallPhase.ACTIVE -> NeonGreenContainer
+                        RealCallPhase.HOLDING -> UfoneAccent.copy(alpha = 0.18f)
+                        else -> SurfaceContainer
                     },
                     shape = RoundedCornerShape(50)
                 ) {
@@ -282,10 +259,10 @@ fun InCallScreen(
                             fontFamily = PoppinsFontFamily,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = when {
-                            callState.isOnHold -> UfoneAccent
-                            callState.status == CallStatus.CONNECTED -> NeonGreen
-                            callState.status == CallStatus.ENDED -> EmergencyRed
+                        color = when (callState.phase) {
+                            RealCallPhase.HOLDING -> UfoneAccent
+                            RealCallPhase.ACTIVE -> NeonGreen
+                            RealCallPhase.DISCONNECTED -> EmergencyRed
                             else -> TextPrimary
                         },
                         modifier = Modifier
@@ -303,57 +280,133 @@ fun InCallScreen(
                 }
             }
 
-            // Bottom Controls Area (Expandable DTMF Keypad + 4 Action Buttons + End Call)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                AnimatedVisibility(
-                    visible = callState.isKeypadExpanded,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
+            // Bottom Controls Area
+            if (callState.phase == RealCallPhase.RINGING_INCOMING) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, OutlineSubtle, RoundedCornerShape(24.dp)),
-                        color = SurfaceContainer,
-                        shape = RoundedCornerShape(24.dp)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Surface(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onReject()
+                                }
+                                .testTag("incall_decline_button"),
+                            color = EmergencyRed,
+                            shape = CircleShape,
+                            shadowElevation = 8.dp
                         ) {
-                            inCallDtmfRows.forEach { row ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    row.forEach { digit ->
-                                        Surface(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(48.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .clickable {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onDtmfPress(digit)
-                                                },
-                                            color = SurfaceContainerHigh,
-                                            shape = RoundedCornerShape(14.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = digit,
-                                                    style = MaterialTheme.typography.titleMedium.copy(
-                                                        fontFamily = PoppinsFontFamily,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    ),
-                                                    color = TextPrimary
-                                                )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CallEnd,
+                                    contentDescription = stringResource(R.string.call_action_decline),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.call_action_decline),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = EmergencyRed
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onAnswer()
+                                }
+                                .testTag("incall_answer_button"),
+                            color = NeonGreen,
+                            shape = CircleShape,
+                            shadowElevation = 8.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Call,
+                                    contentDescription = stringResource(R.string.call_action_answer),
+                                    tint = OnNeonGreen,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.call_action_answer),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NeonGreen
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    AnimatedVisibility(
+                        visible = callState.isKeypadExpanded,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(24.dp)),
+                            color = SurfaceContainer,
+                            shape = RoundedCornerShape(24.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                inCallDtmfRows.forEach { row ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        row.forEach { digit ->
+                                            Surface(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(48.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onDtmfPress(digit)
+                                                    },
+                                                color = SurfaceContainerHigh,
+                                                shape = RoundedCornerShape(14.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = digit,
+                                                        style = MaterialTheme.typography.titleMedium.copy(
+                                                            fontFamily = PoppinsFontFamily,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        ),
+                                                        color = TextPrimary
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -361,64 +414,62 @@ fun InCallScreen(
                             }
                         }
                     }
-                }
 
-                // 4-Button In-Call Controls Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    InCallActionButton(
-                        icon = if (callState.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                        label = stringResource(R.string.call_action_mute),
-                        active = callState.isMuted,
-                        onClick = onToggleMute,
-                        testTag = "incall_mute_button"
-                    )
-                    InCallActionButton(
-                        icon = Icons.Rounded.Dialpad,
-                        label = stringResource(R.string.call_action_keypad),
-                        active = callState.isKeypadExpanded,
-                        onClick = onToggleKeypad,
-                        testTag = "incall_keypad_button"
-                    )
-                    InCallActionButton(
-                        icon = Icons.Rounded.VolumeUp,
-                        label = stringResource(R.string.call_action_speaker),
-                        active = callState.isSpeakerOn,
-                        onClick = onToggleSpeaker,
-                        testTag = "incall_speaker_button"
-                    )
-                    InCallActionButton(
-                        icon = if (callState.isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        label = stringResource(R.string.call_action_hold),
-                        active = callState.isOnHold,
-                        onClick = onToggleHold,
-                        testTag = "incall_hold_button"
-                    )
-                }
-
-                // Crimson End Call Button
-                Surface(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onEndCall()
-                        }
-                        .testTag("incall_end_button"),
-                    color = EmergencyRed,
-                    shape = CircleShape,
-                    shadowElevation = 8.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.CallEnd,
-                            contentDescription = stringResource(R.string.call_action_end),
-                            tint = Color.White,
-                            modifier = Modifier.size(32.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        InCallActionButton(
+                            icon = if (callState.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                            label = stringResource(R.string.call_action_mute),
+                            active = callState.isMuted,
+                            onClick = onToggleMute,
+                            testTag = "incall_mute_button"
                         )
+                        InCallActionButton(
+                            icon = Icons.Rounded.Dialpad,
+                            label = stringResource(R.string.call_action_keypad),
+                            active = callState.isKeypadExpanded,
+                            onClick = onToggleKeypad,
+                            testTag = "incall_keypad_button"
+                        )
+                        InCallActionButton(
+                            icon = Icons.Rounded.VolumeUp,
+                            label = stringResource(R.string.call_action_speaker),
+                            active = callState.isSpeakerOn,
+                            onClick = onToggleSpeaker,
+                            testTag = "incall_speaker_button"
+                        )
+                        InCallActionButton(
+                            icon = if (callState.phase == RealCallPhase.HOLDING) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            label = stringResource(R.string.call_action_hold),
+                            active = callState.phase == RealCallPhase.HOLDING,
+                            onClick = onToggleHold,
+                            testTag = "incall_hold_button"
+                        )
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onEndCall()
+                            }
+                            .testTag("incall_end_button"),
+                        color = EmergencyRed,
+                        shape = CircleShape,
+                        shadowElevation = 8.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.CallEnd,
+                                contentDescription = stringResource(R.string.call_action_end),
+                                tint = Color.White,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
                     }
                 }
             }

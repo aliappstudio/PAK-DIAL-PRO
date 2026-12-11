@@ -26,7 +26,7 @@
     <string name="contacts_empty_subtitle">Add a contact below or sync your device phonebook to enable instant T9 dialing.</string>
     <string name="ussd_hub_title">USSD &amp; Emergency</string>
     <string name="emergency_section_title">Pakistan Emergency Hub</string>
-    <string name="emergency_section_subtitle">Tap any helpline to call directly inside PakDial Pro</string>
+    <string name="emergency_section_subtitle">Tap any helpline to place a real call via your device SIM</string>
     <string name="ussd_section_title">Network USSD Shortcuts</string>
     <string name="ussd_custom_hint">Type USSD e.g. *101#</string>
     <string name="ussd_run_button">Dial</string>
@@ -41,6 +41,8 @@
     <string name="confirm_clear_history_body">This will remove all locally logged calls in PakDial Pro.</string>
     <string name="confirm_clear">Clear</string>
     <string name="call_status_dialing">Dialing…</string>
+    <string name="call_status_connecting">Connecting…</string>
+    <string name="call_status_incoming">Incoming Call…</string>
     <string name="call_status_ringing">Ringing…</string>
     <string name="call_status_hold">On Hold</string>
     <string name="call_status_ended">Call Ended</string>
@@ -49,9 +51,14 @@
     <string name="call_action_speaker">Speaker</string>
     <string name="call_action_hold">Hold</string>
     <string name="call_action_end">End Call</string>
-    <string name="call_action_carrier_sim">SIM Call</string>
+    <string name="call_action_answer">Answer</string>
+    <string name="call_action_decline">Decline</string>
+    <string name="set_default_dialer_title">Set PakDial Pro as Default Phone App</string>
+    <string name="set_default_dialer_desc">Handle real cellular calls directly inside PakDial Pro\'s in-call screen.</string>
+    <string name="set_default_dialer_cta">Set Default</string>
+    <string name="default_dialer_badge">Default Phone</string>
     <string name="ussd_dialog_title">USSD Service Code</string>
-    <string name="ussd_running">Running USSD request…</string>
-    <string name="ussd_open_phone_dialer">Open Phone Dialer</string>
+    <string name="ussd_running">Running USSD on SIM…</string>
+    <string name="ussd_open_phone_dialer">Dial via SIM</string>
     <string name="close">Close</string>
 </resources>
